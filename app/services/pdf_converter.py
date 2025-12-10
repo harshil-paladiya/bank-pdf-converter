@@ -1,4 +1,6 @@
 import csv
+import traceback
+
 import numpy as np
 import pandas as pd
 import tabula
@@ -173,5 +175,8 @@ class PDFConverter:
             return True, f"Successfully converted PDF to CSV. Total rows: {len(self.csv_rows)}"
 
         except Exception as e:
+            tb = traceback.format_exc()
+            print("format_exc():")
+            print(tb)
             return False, f"Error converting PDF: {str(e)}"
 
