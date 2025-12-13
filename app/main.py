@@ -4,6 +4,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 import tempfile
+from pypdf import PdfReader
 from .services.pdf_converter import PDFConverter
 from .models.enums import BankEnum
 
@@ -32,6 +33,43 @@ def cleanup_files(*file_paths):
             print(f"Error cleaning up {file_path}: {e}")
 
 
+def check_pdf_encryption(pdf_path: str, password: str = None) -> tuple[bool, bool, str]:
+    """
+    Check if PDF is encrypted and validate password if provided
+
+    Returns:
+        tuple: (is_encrypted, is_valid_password, error_message)
+        - is_encrypted: True if PDF is encrypted
+        - is_valid_password: True if password is correct or PDF is not encrypted
+        - error_message: Error message if any
+    """
+    try:
+        reader = PdfReader(pdf_path)
+
+        # Check if PDF is encrypted
+        if reader.is_encrypted:
+            try:
+                if reader.decrypt(''):
+                    return False, True, ""
+                if password:
+                    # Try to decrypt with provided password
+                    if reader.decrypt(password):
+                        return True, True, ""
+                    else:
+                        return True, False, "Invalid password provided"
+
+                else:
+                    return True, False, "PDF is password protected. Please provide the password"
+            except Exception as e:
+                return True, False, f"Failed to decrypt PDF: {str(e)}"
+
+        # PDF is not encrypted
+        return False, True, ""
+
+    except Exception as e:
+        return False, False, f"Error reading PDF: {str(e)}"
+
+
 @app.get("/", response_class=HTMLResponse)
 async def read_root():
     """Serve the main HTML page"""
@@ -44,13 +82,15 @@ async def read_root():
 async def convert_pdf_to_csv(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
-    bank: str = Query(..., description="Bank name (axis, hdfc, icici, sbi)")
+    bank: str = Query(..., description="Bank name (axis, hdfc, icici, sbi)"),
+    password: str = Query(None, description="Password for encrypted PDF")
 ):
     """
     Convert uploaded PDF bank statement to CSV
 
     - **file**: PDF file to convert
     - **bank**: Bank name (axis, hdfc, icici, sbi)
+    - **password**: Password for encrypted PDF (optional)
     """
     # Validate bank name
     valid_banks = [b.value for b in BankEnum]
@@ -75,9 +115,19 @@ async def convert_pdf_to_csv(
             content = await file.read()
             buffer.write(content)
 
+        # Check if PDF is encrypted
+        is_encrypted, is_valid_password, error_message = check_pdf_encryption(str(pdf_path), password)
+
+        if is_encrypted and not is_valid_password:
+            cleanup_files(str(pdf_path))
+            raise HTTPException(status_code=400, detail=error_message)
+
+        if not is_encrypted:
+            password = None  # No password needed for unencrypted PDFs
+
         # Convert PDF to CSV
         converter = PDFConverter(bank_name=bank.lower())
-        success, message = converter.convert_pdf_to_csv(str(pdf_path), str(csv_path))
+        success, message = converter.convert_pdf_to_csv(str(pdf_path), password, str(csv_path))
 
         if not success:
             raise HTTPException(status_code=500, detail=message)
@@ -92,8 +142,12 @@ async def convert_pdf_to_csv(
             filename=f"{Path(file.filename).stem}_converted.csv"
         )
 
+    except HTTPException as he:
+        raise he
+
     except Exception as e:
         # Clean up files in case of error
+        print(str(e))
         cleanup_files(str(pdf_path), str(csv_path))
         raise HTTPException(status_code=500, detail=str(e))
 

@@ -121,7 +121,7 @@ class PDFConverter:
     def get_empty_rows(self):
         return [''] * len(self.headers)
 
-    def convert_pdf_to_csv(self, pdf_path: str, output_csv_path: str) -> Tuple[bool, str]:
+    def convert_pdf_to_csv(self, pdf_path: str, password: str, output_csv_path: str) -> Tuple[bool, str]:
         """
         Convert PDF to CSV
         Returns: (success: bool, message: str)
@@ -129,22 +129,24 @@ class PDFConverter:
         logger.info("Starting convert_pdf_to_csv. pdf_path=%s, bank_name=%s", pdf_path, self.bank_name)
         try:
             # Read PDF using tabula
+            kwargs = dict(pages='all',
+                multiple_tables=True,
+                pandas_options={'header': None, 'dtype': str}
+            )
+            if password:
+                kwargs['password'] = password
             stream_tables = tabula.read_pdf(
                 pdf_path,
-                pages='all',
-                multiple_tables=True,
                 stream=True,
                 lattice=False,
-                pandas_options={'header': None, 'dtype': str}
+                **kwargs
             )
 
             lattice_tables = tabula.read_pdf(
                 pdf_path,
-                pages='all',
-                multiple_tables=True,
                 stream=False,
                 lattice=True,
-                pandas_options={'header': None, 'dtype': str}
+                **kwargs
             )
 
             logger.debug("tabula returned stream_tables=%s tables, lattice_tables=%s tables",

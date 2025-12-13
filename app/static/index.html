@@ -56,7 +56,7 @@
             font-size: 14px;
         }
 
-        select {
+        select, input[type="password"] {
             width: 100%;
             padding: 12px 15px;
             border: 2px solid #e0e0e0;
@@ -64,10 +64,17 @@
             font-size: 15px;
             transition: border-color 0.3s;
             background-color: white;
+        }
+
+        select {
             cursor: pointer;
         }
 
-        select:focus {
+        input[type="password"]::placeholder {
+            color: #999;
+        }
+
+        select:focus, input[type="password"]:focus {
             outline: none;
             border-color: #667eea;
         }
@@ -252,6 +259,11 @@
                 </div>
             </div>
 
+            <div class="form-group">
+                <label for="password">PDF Password (Optional)</label>
+                <input type="password" id="password" name="password" placeholder="Enter password if PDF is protected">
+            </div>
+
             <button type="submit" id="submitBtn">Convert to CSV</button>
         </form>
 
@@ -317,6 +329,7 @@
 
             const formData = new FormData(form);
             const bankValue = document.getElementById('bank').value;
+            const passwordValue = document.getElementById('password').value;
 
             if (!bankValue) {
                 showMessage('Please select a bank', 'error');
@@ -334,7 +347,13 @@
             message.style.display = 'none';
 
             try {
-                const response = await fetch(`/convert?bank=${bankValue}`, {
+                // Build URL with query parameters
+                let url = `/convert?bank=${bankValue}`;
+                if (passwordValue) {
+                    url += `&password=${encodeURIComponent(passwordValue)}`;
+                }
+
+                const response = await fetch(url, {
                     method: 'POST',
                     body: formData
                 });
